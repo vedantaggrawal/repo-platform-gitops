@@ -10,5 +10,5 @@ spec:
     - {group: gateway.networking.k8s.io, kind: Gateway, name: platform, namespace: envoy-gateway-system, sectionName: https}
   hostnames: [kargo-hooks.evelab.space]
   rules:
-    - matches: [{path: {type: PathPrefix, value: /}}]
+    - matches: [{method: POST, path: {type: PathPrefix, value: /}}]   # GitHub only POSTs
       backendRefs: [{group: "", kind: Service, name: kargo-external-webhooks-server, port: 80, weight: 1}]

@@ -7,6 +7,7 @@ metadata:
   name: github-webhook
   namespace: eve-console-pipeline
   annotations:
+    argocd.argoproj.io/sync-wave: "-2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec: { length: 48, digits: 8, symbols: 0, noUpper: false, allowRepeat: true }
 ---
@@ -16,6 +17,7 @@ metadata:
   name: github-webhook-seed
   namespace: eve-console-pipeline
   annotations:
+    argocd.argoproj.io/sync-wave: "-2"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   refreshPolicy: CreatedOnce
@@ -35,6 +37,7 @@ metadata:
   name: github-webhook
   namespace: eve-console-pipeline
   annotations:
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   updatePolicy: IfNotExists
