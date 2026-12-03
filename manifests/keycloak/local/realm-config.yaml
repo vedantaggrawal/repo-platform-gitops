@@ -1,0 +1,111 @@
+# Realm `platform` as code. keycloak-config-cli applies realm.json to the running Keycloak after every
+# Argo CD sync (idempotent: creates and updates; only resource types listed here are fully managed).
+# It logs in with the operator's master-realm service account (keycloak-admin, admin.yaml).
+# Replaces the one-time KeycloakRealmImport (create-only) and the operator's KeycloakOIDCClient (which
+# cannot set protocol mappers): the console needs the `broker` audience to read users' stored GitHub
+# tokens ("Client not authorized to retrieve tokens from identity provider" without it).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: realm-platform
+  namespace: keycloak
+data:
+  platform.json: |
+    {
+      "realm": "platform",
+      "displayName": "eve",
+      "enabled": true,
+      "registrationAllowed": false,
+      "loginWithEmailAllowed": false,
+      "sslRequired": "external",
+      "identityProviders": [
+        {
+          "alias": "github",
+          "providerId": "github",
+          "displayName": "GitHub",
+          "enabled": true,
+          "trustEmail": true,
+          "storeToken": true,
+          "addReadTokenRoleOnCreate": true,
+          "firstBrokerLoginFlowAlias": "first broker login",
+          "config": {
+            "clientId": "$(env:GITHUB_CLIENT_ID)",
+            "clientSecret": "$(env:GITHUB_CLIENT_SECRET)",
+            "syncMode": "FORCE",
+            "guiOrder": "1"
+          }
+        }
+      ],
+      "clients": [
+        {
+          "clientId": "eve-console",
+          "name": "eve console",
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "$(env:EVE_CONSOLE_SECRET)",
+          "standardFlowEnabled": true,
+          "directAccessGrantsEnabled": false,
+          "fullScopeAllowed": true,
+          "redirectUris": ["https://app.evelab.space/api/auth/callback", "https://app.local.evelab.space:30443/api/auth/callback"],
+          "webOrigins": ["https://app.evelab.space"],
+          "attributes": { "post.logout.redirect.uris": "https://app.evelab.space/*" },
+          "protocolMappers": [
+            {
+              "name": "broker-audience",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-audience-mapper",
+              "config": { "included.client.audience": "broker", "access.token.claim": "true", "id.token.claim": "false" }
+            }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: realm-config
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: keycloak-config-cli
+          image: docker.io/adorsys/keycloak-config-cli:6.6.0-26.8.1
+          env:
+            - { name: KEYCLOAK_URL, value: "http://keycloak-service.keycloak.svc.cluster.local:8080" }
+            - { name: KEYCLOAK_LOGINREALM, value: master }
+            - { name: KEYCLOAK_GRANTTYPE, value: client_credentials }
+            - name: KEYCLOAK_CLIENTID
+              valueFrom: { secretKeyRef: { name: keycloak-admin, key: client-id } }
+            - name: KEYCLOAK_CLIENTSECRET
+              valueFrom: { secretKeyRef: { name: keycloak-admin, key: client-secret } }
+            - { name: KEYCLOAK_AVAILABILITYCHECK_ENABLED, value: "true" }
+            - { name: KEYCLOAK_AVAILABILITYCHECK_TIMEOUT, value: "300s" }
+            - { name: IMPORT_FILES_LOCATIONS, value: "/config/*" }
+            - { name: IMPORT_VARSUBSTITUTION_ENABLED, value: "true" }
+            - { name: IMPORT_VARSUBSTITUTION_UNDEFINEDISERROR, value: "true" }
+            - { name: IMPORT_MANAGED_CLIENT, value: no-delete }   # never delete clients missing from the file
+            - name: GITHUB_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: keycloak-github-idp, key: client_id } }
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: keycloak-github-idp, key: client_secret } }
+            - name: EVE_CONSOLE_SECRET
+              valueFrom: { secretKeyRef: { name: eve-console-oidc, key: client_secret } }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: config
+          configMap: { name: realm-platform }
