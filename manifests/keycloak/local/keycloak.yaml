@@ -13,8 +13,13 @@ spec:
     # Explicit: bump revision to force a recreate (not rolling) update. Needed when the pod is stuck
     # crash-looping, because a StatefulSet does not roll past a broken pod by itself.
     strategy: Explicit
-    revision: "2"
+    revision: "3"
   image: quay.io/keycloak/keycloak:26.8.2
+  bootstrapAdmin:
+    # On first start Keycloak creates this master-realm service account (admin.yaml); the operator uses
+    # the same credential to manage clients. Ignored once the master realm exists.
+    service:
+      secret: keycloak-admin
   startOptimized: false   # stock image is not pre-built; the operator adds --optimized for custom images otherwise
   features:
     enabled: ["client-admin-api:v2"]   # lets the operator manage clients (KeycloakOIDCClient)
@@ -23,10 +28,10 @@ spec:
     - { name: health-enabled, value: "true" }
   db:
     vendor: postgres
-    host: keycloak-db-rw
+    host: keycloak-pg-rw   # fresh database since 2026-12 (db-pg.yaml)
     database: keycloak
-    usernameSecret: { name: keycloak-db-app, key: username }
-    passwordSecret: { name: keycloak-db-app, key: password }
+    usernameSecret: { name: keycloak-pg-app, key: username }
+    passwordSecret: { name: keycloak-pg-app, key: password }
   http:
     httpEnabled: true
   hostname:
