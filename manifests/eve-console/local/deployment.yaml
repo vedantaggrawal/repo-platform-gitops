@@ -21,7 +21,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }   # image user "node" is non-numeric
       containers:
         - name: console
-          image: ghcr.io/evelab-space/eve-console:sha-1cba81dae1ecd5e336e36bd028f7403a2573f392
+          image: ghcr.io/evelab-space/eve-console:sha-ae2f6b7f8b55522cf310888dcea5ffb48661e236
           env:
             - { name: PUBLIC_URL, value: "https://app.evelab.space" }
             - { name: NODE_EXTRA_CA_CERTS, value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt }   # Kubernetes API
