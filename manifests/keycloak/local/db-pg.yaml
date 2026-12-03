@@ -1,0 +1,46 @@
+# Keycloak's database since the fresh start (2026-12): a new CNPG cluster so Keycloak bootstraps its
+# master realm, and with it the operator's service account, from git. Backups go to the same bucket
+# under their own server name (keycloak-pg). The previous cluster (db.yaml, keycloak-db) is no longer
+# used and is kept until it is deliberately deleted.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-pg
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Delete=false,Prune=false
+spec:
+  instances: 1
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: minio
+        serverName: keycloak-pg
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+  bootstrap:
+    initdb:
+      database: keycloak
+      owner: keycloak
+  storage:
+    size: 2Gi
+    storageClass: standard
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 384Mi }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: keycloak-pg-daily
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  schedule: "0 15 3 * * *"   # 03:15 daily (CNPG: seconds first)
+  immediate: true
+  backupOwnerReference: self
+  cluster: { name: keycloak-pg }
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

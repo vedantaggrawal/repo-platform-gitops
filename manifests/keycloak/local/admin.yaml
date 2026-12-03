@@ -1,0 +1,66 @@
+# The operator's admin credential: a service-account client in the master realm, created by Keycloak
+# on its first start from spec.bootstrapAdmin.service (keycloak.yaml). The operator reads the same
+# Secret (keycloak-admin: client-id, client-secret) to manage clients (KeycloakOIDCClient).
+# Generated once, kept in OpenBao platform/keycloak/admin.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: keycloak-admin
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec: { length: 48, digits: 8, symbols: 0, noUpper: false, allowRepeat: true }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: keycloak-admin-seed
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: keycloak-admin-seed
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        client-id: keycloak-operator
+        client-secret: '{{ .password }}'
+  dataFrom:
+    - sourceRef: { generatorRef: { apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: keycloak-admin } }
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: keycloak-admin
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  refreshInterval: 1h
+  secretStoreRefs:
+    - { kind: ClusterSecretStore, name: openbao }
+  selector:
+    secret: { name: keycloak-admin-seed }
+  data:
+    - match: { remoteRef: { remoteKey: platform/keycloak/admin } }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: keycloak-admin
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: openbao }
+  target: { name: keycloak-admin, creationPolicy: Owner }
+  dataFrom:
+    - extract: { key: platform/keycloak/admin }
