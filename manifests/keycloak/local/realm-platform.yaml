@@ -1,7 +1,5 @@
-# Realm `platform`: eve users. Sign-in is "Continue with GitHub" through the eve GitHub App, and Keycloak
-# stores the user's GitHub token so the console can fetch it (GET /realms/platform/broker/github/token)
-# instead of asking for a second GitHub login. Imported once by the operator (KeycloakRealmImport does
-# not update an existing realm); later changes go through KeycloakOIDCClient or the admin API.
+# GitHub OAuth credentials (the eve GitHub App) for realm platform's GitHub identity provider,
+# read by keycloak-config-cli (realm-config.yaml). OpenBao platform/eve-console/github-app.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -22,38 +20,3 @@ spec:
         client_secret: '{{ .client_secret }}'
   dataFrom:
     - extract: { key: platform/eve-console/github-app }
----
-apiVersion: k8s.keycloak.org/v2alpha1
-kind: KeycloakRealmImport
-metadata:
-  name: platform-realm   # renamed for the fresh database so the import runs again
-  namespace: keycloak
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
-spec:
-  keycloakCRName: keycloak
-  placeholders:
-    GITHUB_CLIENT_ID: { secret: { name: keycloak-github-idp, key: client_id } }
-    GITHUB_CLIENT_SECRET: { secret: { name: keycloak-github-idp, key: client_secret } }
-  realm:
-    realm: platform
-    displayName: eve
-    enabled: true
-    registrationAllowed: false      # accounts come only from GitHub
-    loginWithEmailAllowed: false
-    sslRequired: external
-    identityProviders:
-      - alias: github
-        providerId: github
-        displayName: GitHub
-        enabled: true
-        trustEmail: true
-        storeToken: true             # keep the user's GitHub token ...
-        addReadTokenRoleOnCreate: true   # ... and let the user's own session read it (broker/read-token)
-        firstBrokerLoginFlowAlias: first broker login
-        config:
-          clientId: ${GITHUB_CLIENT_ID}
-          clientSecret: ${GITHUB_CLIENT_SECRET}
-          syncMode: FORCE
-          guiOrder: "1"
-    # The eve-console client is managed by the operator (client-eve-console.yaml), not imported here.
