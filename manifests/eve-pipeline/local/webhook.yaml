@@ -1,0 +1,62 @@
+# Shared secret for the GitHub webhook receiver in ProjectConfig eve-console-pipeline. Generated once,
+# kept in OpenBao platform/kargo/eve-console-webhook (key `secret`); the same value goes into the
+# GitHub webhook's "Secret" field so Kargo can verify the X-Hub-Signature-256 on each delivery.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: github-webhook
+  namespace: eve-console-pipeline
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec: { length: 48, digits: 8, symbols: 0, noUpper: false, allowRepeat: true }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: github-webhook-seed
+  namespace: eve-console-pipeline
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: github-webhook-seed
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        secret: '{{ .password }}'
+  dataFrom:
+    - sourceRef: { generatorRef: { apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: github-webhook } }
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: github-webhook
+  namespace: eve-console-pipeline
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  refreshInterval: 1h
+  secretStoreRefs:
+    - { kind: ClusterSecretStore, name: openbao }
+  selector:
+    secret: { name: github-webhook-seed }
+  data:
+    - match: { remoteRef: { remoteKey: platform/kargo/eve-console-webhook } }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: github-webhook
+  namespace: eve-console-pipeline
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: openbao }
+  target: { name: github-webhook, creationPolicy: Owner }
+  dataFrom:
+    - extract: { key: platform/kargo/eve-console-webhook }

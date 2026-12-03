@@ -1,6 +1,6 @@
 # Delivery pipeline for the eve console (Kargo). Every new image built on main
 # (ghcr.io/evelab-space/eve-console:sha-<commit>, by the repo's GitHub Actions) is:
-#   1. discovered by the Warehouse,
+#   1. discovered by the Warehouse (at once via the GitHub package webhook, else on its 2m poll),
 #   2. auto-promoted to Stage `local`: the image line in manifests/eve-console/local/deployment.yaml is
 #      updated through a pull request opened and merged by the eve GitHub App, then Argo CD syncs
 #      local-eve-console to the merge commit,
@@ -22,6 +22,13 @@ spec:
   promotionPolicies:
     - stageSelector: { name: local }
       autoPromotionEnabled: true
+  # GitHub calls this on every GHCR package push, so the Warehouse refreshes at once instead of on its
+  # 2m poll. The receiver URL (status.webhookReceivers) is on https://kargo-hooks.evelab.space; the
+  # shared secret is in webhook.yaml.
+  webhookReceivers:
+    - name: github
+      github:
+        secretRef: { name: github-webhook }
 ---
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Warehouse

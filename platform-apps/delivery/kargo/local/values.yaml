@@ -75,3 +75,10 @@ webhooksServer:
 
 externalWebhooksServer:
   logFormat: JSON
+  # Public receiver for registry/Git webhooks (GitHub package events -> instant Warehouse refresh).
+  # Same shape as api: TLS terminates at the gateway (route manifests/routes/local/kargo-hooks.yaml),
+  # and the host is what Kargo puts in each receiver's URL.
+  host: kargo-hooks.evelab.space
+  tls:
+    enabled: false
+    terminatedUpstream: true
